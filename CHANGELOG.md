@@ -1,6 +1,6 @@
 # Changelog
 
-## 未发布
+## 0.5.2 手绘版
 
 - 内置 CPython 3.12.10 补充 `turtle`、`tkinter` 与 Tcl/Tk 运行时文件，支持直接 `import turtle` 绘图。
 - Python 工程支持全部 AI 动作：问答、生成、解释、注释、审查与修复。
