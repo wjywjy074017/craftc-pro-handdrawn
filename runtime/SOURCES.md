@@ -25,6 +25,10 @@
 - 版本：3.12.10
 - 官方发布：https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip
 - 许可证：见 `python/LICENSE.txt`
+- turtle/tkinter 补充：从同版本官方 `python-3.12.10-amd64.exe` 补充
+  `Lib/turtle.py`、`Lib/tkinter`、`DLLs/_tkinter.pyd`、`DLLs/tcl86t.dll`、
+  `DLLs/tk86t.dll`、`DLLs/zlib1.dll`、`tcl/tcl8.6` 与 `tcl/tk8.6`，
+  并在 `python312._pth` 中加入 `Lib` 与 `DLLs` 路径。
 
 ## clangd
 

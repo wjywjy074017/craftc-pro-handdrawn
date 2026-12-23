@@ -48,6 +48,7 @@ import { useTheme } from './theme'
 import {
   basename,
   errorMessage,
+  extractPythonTraceback,
   flattenFiles,
   joinRelative,
   isCompilationEntryPath,
@@ -149,6 +150,7 @@ export default function App() {
   const [chatHistoryOpen, setChatHistoryOpen] = useState(false)
   const [chatHistoryBusy, setChatHistoryBusy] = useState(false)
   const [diagnosticCount, setDiagnosticCount] = useState(0)
+  const [hasTerminalError, setHasTerminalError] = useState(false)
   const [nameDialog, setNameDialog] = useState<NameDialogState | null>(null)
   const [nameDialogBusy, setNameDialogBusy] = useState(false)
   const [nameDialogError, setNameDialogError] = useState<string | null>(null)
@@ -181,6 +183,7 @@ export default function App() {
   } = useTheme()
   const terminalRef = useRef<TerminalHandle>(null)
   const terminalErrorsRef = useRef('')
+  const terminalOutputRef = useRef('')
   const activePathRef = useRef(activePath)
   activePathRef.current = activePath
   const projectRootRef = useRef(project?.root ?? '')
@@ -483,11 +486,15 @@ export default function App() {
       if (!terminal) return
       if (event.type === 'stdout') {
         terminal.write(event.data)
+        terminalOutputRef.current = `${terminalOutputRef.current}${event.data}`.slice(
+          -20_000,
+        )
       } else if (event.type === 'stderr') {
         terminal.write(event.data)
         terminalErrorsRef.current = `${terminalErrorsRef.current}${event.data}`.slice(
           -20_000,
         )
+        if (event.data.trim()) setHasTerminalError(true)
       } else if (event.type === 'phase') {
         if (event.phase === 'compiling') {
           terminal.write(
@@ -508,11 +515,15 @@ export default function App() {
         terminalErrorsRef.current = `${terminalErrorsRef.current}\n${event.message}`.slice(
           -20_000,
         )
+        setHasTerminalError(true)
         setStatusMessage(event.message)
       } else if (event.type === 'exit') {
         setRunning(false)
         setSessionId(null)
         const successful = event.exitCode === 0
+        if (!successful && languageFromPath(activePathRef.current) === 'python') {
+          setHasTerminalError(true)
+        }
         terminal.write(
           `\r\n${successful ? ANSI.green : ANSI.yellow}` +
             `进程结束：${event.exitCode ?? event.signal} · ${event.durationMs} ms` +
@@ -698,6 +709,8 @@ export default function App() {
     setTerminalVisible(true)
     terminalRef.current?.clear()
     terminalErrorsRef.current = ''
+    terminalOutputRef.current = ''
+    setHasTerminalError(false)
     clearDiagnostics()
     setDiagnosticCount(0)
     try {
@@ -887,9 +900,15 @@ export default function App() {
     const requestProjectRoot = project?.root ?? ''
     const requestSessionId = activeChatSessionId
     try {
+      const pythonTraceback =
+        activeLanguage === 'python'
+          ? extractPythonTraceback(terminalOutputRef.current)
+          : ''
+      const terminalError =
+        terminalErrorsRef.current.trim() || pythonTraceback
       const errorContext =
-        action === 'fix' && terminalErrorsRef.current.trim()
-          ? `\n\n[最近一次终端错误]\n${truncateStderrForAi(terminalErrorsRef.current.trim())}`
+        action === 'fix' && terminalError
+          ? `\n\n[最近一次终端错误]\n${truncateStderrForAi(terminalError)}`
           : ''
       const response = await window.craftc.ai.request({
         root: project?.root ?? '',
@@ -1292,7 +1311,9 @@ export default function App() {
                 </button>
               ))}
             </div>
-            {diagnosticCount > 0 && !running && (
+            {!running &&
+              (diagnosticCount > 0 ||
+                (activeLanguage === 'python' && hasTerminalError)) && (
               <button
                 className="quick-fix-button"
                 onClick={() => {
@@ -1303,11 +1324,15 @@ export default function App() {
                   )
                 }}
                 disabled={aiBusy}
-                title="使用 AI 分析并修复当前编译错误"
+                title={
+                  diagnosticCount > 0
+                    ? '使用 AI 分析并修复当前编译错误'
+                    : '使用 AI 分析并修复当前 Python 运行错误'
+                }
               >
                 <span>🪄</span>
                 <span>AI 一键修复</span>
-                <b>{diagnosticCount}</b>
+                {diagnosticCount > 0 && <b>{diagnosticCount}</b>}
               </button>
             )}
             <button

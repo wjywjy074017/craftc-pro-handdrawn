@@ -1,4 +1,5 @@
-import { promises as fs } from 'node:fs'
+import { existsSync, promises as fs } from 'node:fs'
+import path from 'node:path'
 import type { RuntimeInfo } from '../../../shared/types'
 import { runCommand, startProcess } from '../ProcessRunner'
 import type {
@@ -62,6 +63,13 @@ export class PythonEngine implements LanguageEngine {
   ): Promise<RunningEngineProcess> {
     if (!compiled.success) throw new Error('Python 语法检查失败。')
     let stopped = false
+    const runtimeDir = path.dirname(this.runtime.executable)
+    const tclRoot = path.join(runtimeDir, 'tcl')
+    const tclLibrary = path.join(tclRoot, 'tcl8.6')
+    const tkLibrary = path.join(tclRoot, 'tk8.6')
+    const env: NodeJS.ProcessEnv = {}
+    if (existsSync(tclLibrary)) env.TCL_LIBRARY = tclLibrary
+    if (existsSync(tkLibrary)) env.TK_LIBRARY = tkLibrary
     const running = startProcess(
       this.runtime.executable,
       [
@@ -72,6 +80,7 @@ export class PythonEngine implements LanguageEngine {
       ],
       {
         cwd: context.root,
+        env,
         onOutput: output,
         onExit: () => undefined,
         onError: (error) => output('stderr', `${error.message}\n`),

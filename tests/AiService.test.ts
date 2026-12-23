@@ -446,4 +446,61 @@ describe('AiService 防呆闭环', () => {
     })
     expect(requestHistory.length).toBeGreaterThan(1)
   })
+
+  it('Python 工程支持全部 AI 动作并声明内置 turtle', async () => {
+    const root = await project()
+    await fs.writeFile(path.join(root, 'main.py'), 'print("old")\n', 'utf8')
+    const code = [
+      '"""用 turtle 绘制带 "引号" 和 (括号) 的图形。"""',
+      'import turtle',
+      'turtle.forward(80)',
+      'turtle.done()',
+      '',
+    ].join('\n')
+    const content = `### FILE: main.py\n\`\`\`python\n${code}\`\`\``
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content } }],
+        }),
+        { status: 200 },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const service = new AiService(
+      { getApiKey: async () => 'test-key' },
+      path.join(root, '.cache'),
+    )
+    const actions = [
+      'generate',
+      'explain',
+      'comment',
+      'review',
+      'fix',
+      'chat',
+    ] as const
+    const patchCounts: Array<[string, number]> = []
+    for (const action of actions) {
+      const response = await service.request({
+        root,
+        relativePath: 'main.py',
+        action,
+        instruction: `Python AI 动作测试：${action}`,
+      })
+      patchCounts.push([action, response.patches.length])
+    }
+    expect(patchCounts).toEqual([
+      ['generate', 1],
+      ['explain', 0],
+      ['comment', 1],
+      ['review', 1],
+      ['fix', 1],
+      ['chat', 0],
+    ])
+    const [, init] = fetchMock.mock.calls[0]!
+    const body = JSON.parse(String(init?.body))
+    expect(body.messages[0].content).toContain('Python 3.12')
+    expect(body.messages[0].content).toContain('turtle')
+    expect(body.messages[0].content).toContain('tkinter')
+  })
 })

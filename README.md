@@ -18,13 +18,14 @@ CraftC Pro 手绘版是基于 CraftC Pro 打造的“手绘玫瑰”主题版本
 - AI Token 用量与 DeepSeek 前缀缓存命中统计
 - 本地 AI 响应缓存统计、Token 节省提示和一键清理
 - AI 一键纠错和新手快捷操作
+- Python 全动作 AI 支持（问答、生成、解释、注释、审查、修复），支持 turtle 绘图与运行时报错一键修复
 - AI 连续问答、上下文追问和新对话
 - 360px 起的触控/窄屏响应式布局
 - 跟随系统、白天、黑夜三档主题，覆盖编辑器、终端和 AI 面板
 - 统一 `LanguageEngine.compile()` / `run()` 接口
 - 内置 MinGW-w64 GCC/G++ 16.2.0
 - 内置精简 OpenJDK 17.0.20.1（含 `javac`）
-- 内置 CPython 3.12.10
+- 内置 CPython 3.12.10（含标准库 turtle 与 tkinter）
 - 内置 LSP：clangd 23.1.0、Pyright 1.1.414、JDT LS 1.64.0
 - 内置 JDT LS 专用 Temurin JRE 25
 - 根据活动 Tab 后缀自动路由运行引擎
@@ -97,6 +98,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-upgrade.ps1
 
 - `runtime/mingw64/w64devkit`
 - `runtime/jdk`
-- `runtime/python`
+- `runtime/python`（含 turtle、tkinter、Tcl/Tk 运行时文件）
 
 应用会优先使用这些内置运行时；用户也可以在设置中指定其他路径。
