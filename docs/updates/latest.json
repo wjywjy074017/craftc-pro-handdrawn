@@ -1,29 +1,29 @@
 {
   "schemaVersion": 1,
-  "version": "0.5.1",
-  "tagName": "v0.5.1",
-  "name": "CraftC Pro 手绘版 0.5.1",
-  "notes": "- 新增“设置 → 软件更新”分区，支持手动检查更新与启动后自动检查。\n- 发现新版本时弹出与正式版一致的更新弹窗，展示更新内容、发布时间、安装包大小和自动线路选择。\n- 更新清单优先读取 GitHub Pages 静态清单，GitHub 不可直接访问时自动回退 GitHub API。\n- 安装包下载支持多个国内镜像自动切换，失败或校验不通过时自动尝试下一线路。\n- 安装前校验 SHA-256，自动保存未保存的修改，静默安装后重启到新版本。\n- 新增 GitHub Pages 发布页与 `updates/latest.json` 清单生成脚本。\n- 优化设置界面分区导航与手绘玫瑰浅色主题下的更新弹窗配色。",
-  "publishedAt": "2026-12-23T08:51:34.458Z",
+  "version": "0.5.2",
+  "tagName": "v0.5.2",
+  "name": "CraftC Pro 手绘版 0.5.2",
+  "notes": "- 内置 CPython 3.12.10 补充 `turtle`、`tkinter` 与 Tcl/Tk 运行时文件，支持直接 `import turtle` 绘图。\n- Python 工程支持全部 AI 动作：问答、生成、解释、注释、审查与修复。\n- AI 提示词声明内置 `turtle` / `tkinter`，可直接生成可运行的海龟绘图脚本。\n- 修复 Python 三引号文档字符串被静态检查误判的问题。\n- Python 运行时报错（包括 PTY 输出）可被提取并用于 AI 一键修复。",
+  "publishedAt": "2026-12-23T15:53:43.842Z",
   "htmlUrl": "https://wjywjy074017.github.io/craftc-pro-handdrawn/",
-  "githubUrl": "https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/tag/v0.5.1",
+  "githubUrl": "https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/tag/v0.5.2",
   "installer": {
-    "name": "CraftC-Pro-Handdrawn-0.5.1-Setup-x64.exe",
-    "size": 353058568,
-    "sha256": "c975e5fc58d72c7a92d7b35ada5217b7a50ca161b72b71fc8b5ce0532849074e",
+    "name": "CraftC-Pro-Handdrawn-0.5.2-Setup-x64.exe",
+    "size": 377851551,
+    "sha256": "77e417e20901de64ea839eb613a15a1f6511b92c571a2d764fdd1c49a7c88b72",
     "urls": [
-      "https://gh-proxy.org/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.1/CraftC-Pro-Handdrawn-0.5.1-Setup-x64.exe",
-      "https://ghfile.geekertao.top/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.1/CraftC-Pro-Handdrawn-0.5.1-Setup-x64.exe",
-      "https://gh-proxy.com/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.1/CraftC-Pro-Handdrawn-0.5.1-Setup-x64.exe",
-      "https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.1/CraftC-Pro-Handdrawn-0.5.1-Setup-x64.exe"
+      "https://gh-proxy.org/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.2/CraftC-Pro-Handdrawn-0.5.2-Setup-x64.exe",
+      "https://ghfile.geekertao.top/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.2/CraftC-Pro-Handdrawn-0.5.2-Setup-x64.exe",
+      "https://gh-proxy.com/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.2/CraftC-Pro-Handdrawn-0.5.2-Setup-x64.exe",
+      "https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.2/CraftC-Pro-Handdrawn-0.5.2-Setup-x64.exe"
     ]
   },
   "checksums": {
     "urls": [
-      "https://gh-proxy.org/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.1/SHA256SUMS.txt",
-      "https://ghfile.geekertao.top/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.1/SHA256SUMS.txt",
-      "https://gh-proxy.com/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.1/SHA256SUMS.txt",
-      "https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.1/SHA256SUMS.txt"
+      "https://gh-proxy.org/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.2/SHA256SUMS.txt",
+      "https://ghfile.geekertao.top/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.2/SHA256SUMS.txt",
+      "https://gh-proxy.com/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.2/SHA256SUMS.txt",
+      "https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.2/SHA256SUMS.txt"
     ]
   }
 }
