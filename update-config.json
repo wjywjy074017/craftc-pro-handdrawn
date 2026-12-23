@@ -1,0 +1,13 @@
+{
+  "owner": "wjywjy074017",
+  "repo": "craftc-pro-handdrawn",
+  "productName": "CraftC Pro 手绘版",
+  "appExeName": "CraftC Pro 手绘版.exe",
+  "assetNamePattern": "CraftC-Pro-Handdrawn-{version}-Setup-x64.exe",
+  "pagesBase": "https://wjywjy074017.github.io/craftc-pro-handdrawn",
+  "mirrorPrefixes": [
+    "https://gh-proxy.org/",
+    "https://ghfile.geekertao.top/",
+    "https://gh-proxy.com/"
+  ]
+}
