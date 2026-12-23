@@ -60,7 +60,7 @@ pnpm package
 
 `pnpm package` 会默认使用国内 Electron 镜像并生成 NSIS 安装包。
 
-打包速度：内置运行时约 1.1GB，原先 7za 使用 `-mx=9` 单线程压缩非常耗时。`package-windows.ps1` 的 `-CompressionLevel` 参数默认为 `3`（速度约为 `9` 的 3 倍，体积约 +4%～8%）；需要最小发布包时传 `-CompressionLevel 9`（`pnpm package:max`）；只重新打包不改代码时可加 `-SkipBuild`（`pnpm package:quick`）；`-CompressionLevel 0` 使用不压缩模式（`pnpm package:store`），速度最快但安装包接近 `win-unpacked` 大小，仅建议本地测试。
+打包速度：内置运行时约 1.1GB，原先 7za 使用 `-mx=9` 单线程压缩非常耗时。`package-windows.ps1` 的 `-CompressionLevel` 参数默认为 `3`（速度约为 `9` 的 3 倍，体积约 +4%～8%）；需要最小发布包时传 `-CompressionLevel 9`（`pnpm package:max`）；只重新打包不改代码时可加 `-SkipBuild`（`pnpm package:quick`）；`-CompressionLevel 0` 使用不压缩模式（`pnpm package:store`），会同时关闭差分更新信息，速度最快但安装包接近 `win-unpacked` 大小，仅建议本地测试。
 Windows 免安装目录位于 `release/win-unpacked`。
 
 Windows ARM64 安装包可通过以下命令生成：
