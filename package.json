@@ -1,6 +1,6 @@
 {
   "name": "craftc-pro-handdrawn",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "CraftC Pro 手绘版 - 本地优先的多语言桌面 IDE",
   "main": "dist-electron/main.js",
   "type": "module",

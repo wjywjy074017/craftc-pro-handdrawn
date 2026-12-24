@@ -18,6 +18,7 @@ import {
   parseManifestPayload,
   parseReleasePayload,
   type GitHubReleasePayload,
+  UPDATE_HELPER_SPAWN_OPTIONS,
   UPDATE_MIRROR_PREFIXES,
 } from '../electron/core/updater'
 
@@ -251,6 +252,7 @@ describe('UpdateClient', () => {
     const installing = await client.install()
     expect(installing.status).toBe('installing')
     expect(launched).not.toBeNull()
+    expect(launched!.readyPath).toBe(`${launched!.scriptPath}.ready`)
     const scriptBytes = readFileSync(launched!.scriptPath)
     expect([...scriptBytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
     const script = scriptBytes.toString('utf8')
@@ -259,8 +261,77 @@ describe('UpdateClient', () => {
     expect(script).toContain('Start-Process -FilePath $installer -ArgumentList $argLine')
     expect(script).not.toContain('@(\'/S\'')
     expect(script).toContain('Wait-Process -Id 4321 -Timeout 45')
+    // 安装脚本必须显示进度窗、写日志、等待安装进程（不能 -Wait 阻塞界面线程），并在失败时提示
+    expect(script).toContain("$version = '0.5.5'")
+    expect(script).toContain('Add-Type -AssemblyName System.Windows.Forms')
+    expect(script).toContain('ProgressBarStyle]::Marquee')
+    expect(script).toContain("'install-update-' + $version + '.log'")
+    expect(script).toContain('while ($proc -and -not $proc.HasExited')
+    expect(script).not.toContain('-PassThru -Wait')
+    expect(script).toContain('$code = if ($proc -and $proc.HasExited) { $proc.ExitCode } else { -2 }')
+    expect(script).toContain('MessageBox]::Show')
+    expect(script).toContain('CraftC Pro 手绘版 更新')
+    expect(script).toContain('Start-Process -FilePath $appExe -WorkingDirectory $installDir')
+    expect(script).toContain('param([switch]$Launched)')
+    expect(script).toContain("$readyPath = $PSCommandPath + '.ready'")
+    expect(script).toContain('Start-Process -FilePath $psExe')
+    expect(script).toContain('-Launched')
     await new Promise((resolve) => setTimeout(resolve, 750))
     expect(onQuit).toHaveBeenCalledTimes(1)
+  })
+
+  it('更新助手启动器保持非 detached 并隐藏控制台', () => {
+    // Windows 11 + PowerShell 5.1 上 detached: true 会让 powershell.exe 静默退出（码 0）；
+    // 普通子进程又会在主进程退出时被 Node/Electron 的 Job 终止，所以脚本必须用
+    // Start-Process 重新拉起独立进程（见安装脚本断言），启动器自身只隐藏控制台。
+    expect(UPDATE_HELPER_SPAWN_OPTIONS).toEqual({
+      detached: false,
+      stdio: 'ignore',
+      windowsHide: true,
+    })
+  })
+
+  it('启动器失败时保留旧版并提示错误，不退出应用', async () => {
+    const dir = makeTempDir()
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/updates/latest.json')) {
+        return jsonResponse(manifestPayload())
+      }
+      if (url.endsWith('SHA256SUMS.txt')) {
+        return new Response(
+          `${installerSha}  CraftC-Pro-0.5.5-Setup-x64.exe\n`,
+        )
+      }
+      if (url.includes('CraftC-Pro-0.5.5-Setup-x64.exe')) {
+        return new Response(installerBytes, {
+          status: 200,
+          headers: { 'content-length': String(installerBytes.length) },
+        })
+      }
+      return new Response('not found', { status: 404 })
+    }) as unknown as typeof fetch
+    const onQuit = vi.fn()
+    const client = new UpdateClient({
+      currentVersion: '0.5.4',
+      updatesDir: dir,
+      fetchImpl,
+      arch: 'x64',
+      appExe: 'D:\\Apps\\CraftC Pro\\CraftC Pro.exe',
+      installDir: 'D:\\Apps\\CraftC Pro',
+      ownerPid: 4321,
+      launchScript: async () => {
+        throw new Error('无法启动更新安装脚本：测试失败')
+      },
+      onQuit,
+    })
+    await client.check(true)
+    await client.download()
+    const state = await client.install()
+    expect(state.status).toBe('error')
+    expect(state.error).toContain('测试失败')
+    await new Promise((resolve) => setTimeout(resolve, 750))
+    expect(onQuit).not.toHaveBeenCalled()
   })
 
   it('GitHub Pages 不可用时回退 GitHub API，并为资产附加镜像', async () => {

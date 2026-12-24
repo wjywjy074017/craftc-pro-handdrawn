@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { app, net, shell } from 'electron'
 import type { UpdateState } from '../../shared/types'
 import {
+  UPDATE_HELPER_SPAWN_OPTIONS,
   UPDATE_PAGES_BASE,
   UPDATE_REPO,
 } from './updater'
@@ -23,6 +25,34 @@ const DEFAULT_RELEASE_PAGE_PREFIXES = [
   `https://github.com/${UPDATE_REPO}/releases/`,
   `${UPDATE_PAGES_BASE}/`,
 ]
+
+const HELPER_READY_TIMEOUT_MS = 15000
+const HELPER_READY_POLL_MS = 40
+
+/**
+ * 等待启动器用 Start-Process 拉起真正的安装助手并写入 PID。
+ * 必须确认独立进程已经创建后再 app.quit()，否则主进程退出会连同启动器一起被终止。
+ */
+async function waitForHelperReady(readyPath: string): Promise<void> {
+  const deadline = Date.now() + HELPER_READY_TIMEOUT_MS
+  while (Date.now() < deadline) {
+    let content = ''
+    try {
+      content = readFileSync(readyPath, 'utf8').trim()
+    } catch {
+      content = ''
+    }
+    if (content.startsWith('error:')) {
+      const detail = content.slice('error:'.length).trim()
+      throw new Error(
+        `无法启动更新安装脚本${detail ? `：${detail}` : '，请稍后重试。'}`,
+      )
+    }
+    if (/^\d+$/u.test(content)) return
+    await new Promise((resolve) => setTimeout(resolve, HELPER_READY_POLL_MS))
+  }
+  throw new Error('启动更新安装脚本超时，请稍后重试。')
+}
 
 export class UpdateService {
   private readonly client: UpdateClient
@@ -49,7 +79,7 @@ export class UpdateService {
       mirrorPrefixes: options.mirrorPrefixes,
       userAgentProduct: options.userAgentProduct,
       defaultAppExeName: options.defaultAppExeName,
-      launchScript: ({ scriptPath }) => {
+      launchScript: ({ scriptPath, readyPath }) => {
         const helper = spawn(
           'powershell.exe',
           [
@@ -61,16 +91,13 @@ export class UpdateService {
             '-File',
             scriptPath,
           ],
-          {
-            detached: true,
-            stdio: 'ignore',
-            windowsHide: true,
-          },
+          UPDATE_HELPER_SPAWN_OPTIONS,
         )
         if (!helper.pid) {
           throw new Error('无法启动更新安装脚本，请稍后重试。')
         }
         helper.unref()
+        return waitForHelperReady(readyPath)
       },
     })
   }

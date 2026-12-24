@@ -29,6 +29,7 @@ export interface LaunchScriptOptions {
   installDir: string
   appExe: string
   version: string
+  readyPath: string
 }
 
 export interface UpdateClientOptions {
@@ -42,7 +43,7 @@ export interface UpdateClientOptions {
   ownerPid?: number
   emit?: (state: UpdateState) => void
   onQuit?: () => void
-  launchScript?: (options: LaunchScriptOptions) => void
+  launchScript?: (options: LaunchScriptOptions) => void | Promise<void>
   requestTimeoutMs?: number
   manifestUrls?: string[]
   apiUrl?: string
@@ -380,17 +381,25 @@ export class UpdateClient {
         this.options.updatesDir,
         `install-update-${release.version}.ps1`,
       )
-      const script = this.buildInstallScript(installerPath, installDir, appExe)
+      const readyPath = `${scriptPath}.ready`
+      const script = this.buildInstallScript(
+        installerPath,
+        installDir,
+        appExe,
+        release.version,
+      )
       writeFileSync(scriptPath, `\ufeff${script}`, 'utf8')
+      await fs.rm(readyPath, { force: true }).catch(() => undefined)
       if (!this.options.launchScript) {
         throw new Error('当前环境不支持自动安装更新。')
       }
-      this.options.launchScript({
+      await this.options.launchScript({
         scriptPath,
         installerPath,
         installDir,
         appExe,
         version: release.version,
+        readyPath,
       })
       setTimeout(() => this.options.onQuit?.(), 700)
       return this.getState()
@@ -672,22 +681,105 @@ export class UpdateClient {
     installerPath: string,
     installDir: string,
     appExe: string,
+    version: string,
   ): string {
     const single = (value: string): string => value.replaceAll("'", "''")
+    const installMessage =
+      'Set-UpdateMessage (("正在安装 CraftC Pro 手绘版 {0}，请稍候…" -f $version) + [Environment]::NewLine + "安装过程可能需要数分钟，期间请勿关闭此窗口，也不要重新打开程序。")'
     return [
+      'param([switch]$Launched)',
       "$ErrorActionPreference = 'SilentlyContinue'",
-      `try { Wait-Process -Id ${this.ownerPid} -Timeout 45 } catch {}`,
+      `$version = '${single(version)}'`,
       `$installer = '${single(installerPath)}'`,
       `$installDir = '${single(installDir)}'`,
       `$appExe = '${single(appExe)}'`,
+      "$logPath = Join-Path (Split-Path -Parent $installer) ('install-update-' + $version + '.log')",
+      'if (-not $Launched) {',
+      "  $psExe = Join-Path $PSHOME 'powershell.exe'",
+      "  $readyPath = $PSCommandPath + '.ready'",
+      '  try {',
+      '    $launchArgs = \'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "\' + $PSCommandPath + \'" -Launched\'',
+      "    $relaunched = Start-Process -FilePath $psExe -ArgumentList $launchArgs -WindowStyle Hidden -PassThru -ErrorAction Stop",
+      '    [System.IO.File]::WriteAllText($readyPath, [string]$relaunched.Id)',
+      '  } catch {',
+      "    try { [System.IO.File]::WriteAllText($readyPath, 'error:' + $_.Exception.Message) } catch {}",
+      '  }',
+      '  exit 0',
+      '}',
+      'function Write-UpdateLog([string]$message) {',
+      '  try { ("{0} {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $message) | Out-File -LiteralPath $logPath -Append -Encoding utf8 } catch {}',
+      '}',
+      'Write-UpdateLog "helper started pid=$PID installer=$installer"',
+      '$form = $null',
+      '$label = $null',
+      'try {',
+      "  $ErrorActionPreference = 'Stop'",
+      '  Add-Type -AssemblyName System.Windows.Forms',
+      '  Add-Type -AssemblyName System.Drawing',
+      '  $form = New-Object System.Windows.Forms.Form',
+      "  $form.Text = 'CraftC Pro 手绘版 更新'",
+      '  $form.ClientSize = New-Object System.Drawing.Size(480, 200)',
+      "  $form.StartPosition = 'CenterScreen'",
+      '  $form.TopMost = $true',
+      "  $form.FormBorderStyle = 'FixedDialog'",
+      '  $form.MaximizeBox = $false',
+      '  $form.MinimizeBox = $false',
+      '  $form.ControlBox = $false',
+      '  $label = New-Object System.Windows.Forms.Label',
+      '  $label.Location = New-Object System.Drawing.Point(24, 20)',
+      '  $label.Size = New-Object System.Drawing.Size(432, 96)',
+      "  $label.Font = New-Object -TypeName System.Drawing.Font -ArgumentList 'Microsoft YaHei UI', 10",
+      '  $label.Text = ("正在准备安装 CraftC Pro 手绘版 {0}，请稍候…" -f $version) + [Environment]::NewLine + "安装过程可能需要数分钟，期间请勿关闭此窗口，也不要重新打开程序。"',
+      '  $form.Controls.Add($label)',
+      '  $bar = New-Object System.Windows.Forms.ProgressBar',
+      '  $bar.Location = New-Object System.Drawing.Point(24, 132)',
+      '  $bar.Size = New-Object System.Drawing.Size(432, 22)',
+      '  $bar.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee',
+      '  $bar.MarqueeAnimationSpeed = 30',
+      '  $form.Controls.Add($bar)',
+      '  $form.Show()',
+      '  $form.Refresh()',
+      '  [System.Windows.Forms.Application]::DoEvents()',
+      '} catch {',
+      '  $form = $null',
+      '  Write-UpdateLog "progress window unavailable: $($_.Exception.Message)"',
+      '} finally {',
+      "  $ErrorActionPreference = 'SilentlyContinue'",
+      '}',
+      'function Set-UpdateMessage([string]$message) {',
+      '  if ($form -and -not $form.IsDisposed) {',
+      '    try { $label.Text = $message; $form.Refresh(); [System.Windows.Forms.Application]::DoEvents() } catch {}',
+      '  }',
+      '}',
+      `try { Wait-Process -Id ${this.ownerPid} -Timeout 45 } catch {}`,
+      'Write-UpdateLog "previous instance wait finished"',
+      installMessage,
       "$argLine = '/S /D=' + $installDir",
       '$needsAdmin = $installDir.StartsWith($env:ProgramFiles, [System.StringComparison]::OrdinalIgnoreCase)',
       "$pf86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')",
       'if ($pf86 -and $installDir.StartsWith($pf86, [System.StringComparison]::OrdinalIgnoreCase)) { $needsAdmin = $true }',
-      '$proc = if ($needsAdmin) { Start-Process -FilePath $installer -ArgumentList $argLine -Verb RunAs -PassThru -Wait } else { Start-Process -FilePath $installer -ArgumentList $argLine -WindowStyle Hidden -PassThru -Wait }',
-      '$code = if ($proc) { $proc.ExitCode } else { -1 }',
-      'try { "installer exit code: $code" | Out-File -LiteralPath ($installer + ".install.log") -Encoding utf8 } catch {}',
-      'if (Test-Path -LiteralPath $appExe) { Start-Process -FilePath $appExe -WorkingDirectory $installDir }',
+      '$proc = if ($needsAdmin) { Start-Process -FilePath $installer -ArgumentList $argLine -Verb RunAs -PassThru } else { Start-Process -FilePath $installer -ArgumentList $argLine -WindowStyle Hidden -PassThru }',
+      '$waited = 0',
+      'while ($proc -and -not $proc.HasExited -and $waited -lt 72000) {',
+      '  if ($form -and -not $form.IsDisposed) { [System.Windows.Forms.Application]::DoEvents() }',
+      '  Start-Sleep -Milliseconds 200',
+      '  $waited += 1',
+      '}',
+      '$code = if ($proc -and $proc.HasExited) { $proc.ExitCode } else { -2 }',
+      'Write-UpdateLog "installer exit code: $code"',
+      'Set-UpdateMessage "正在完成安装并启动新版本…"',
+      '$installed = Test-Path -LiteralPath $appExe',
+      'if ($code -eq 0 -and $installed) {',
+      '  Write-UpdateLog "install completed, starting app"',
+      '  if ($form -and -not $form.IsDisposed) { try { $form.Close(); $form.Dispose() } catch {} }',
+      '  Start-Process -FilePath $appExe -WorkingDirectory $installDir',
+      '} else {',
+      '  Write-UpdateLog "install failed: exitCode=$code appExeExists=$installed"',
+      '  if ($form -and -not $form.IsDisposed) { try { $form.Close(); $form.Dispose() } catch {} }',
+      '  try { [System.Windows.Forms.MessageBox]::Show(("更新安装没有成功（安装程序退出码：{0}）。" -f $code) + [Environment]::NewLine + "日志：" + $logPath, "CraftC Pro 手绘版 更新", "OK", "Warning") | Out-Null } catch {}',
+      '  if ($installed) { Start-Process -FilePath $appExe -WorkingDirectory $installDir }',
+      '}',
+      'Remove-Item -LiteralPath ($PSCommandPath + \'.ready\') -Force',
       'Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force',
     ].join('\r\n') + '\r\n'
   }

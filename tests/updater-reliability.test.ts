@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -179,5 +179,22 @@ describe('UpdateClient reliability', () => {
     expect(cancelled.status).toBe('available')
     expect(cancelled.error).toBe('')
     expect(readdirSync(dir).filter((name) => name.endsWith('.part'))).toEqual([])
+  })
+
+  it('relaunches the PowerShell update helper outside the Electron job', () => {
+    const serviceSource = readFileSync(
+      new URL('../electron/core/UpdateService.ts', import.meta.url),
+      'utf8',
+    )
+    expect(serviceSource).toContain('UPDATE_HELPER_SPAWN_OPTIONS')
+    expect(serviceSource).not.toMatch(/detached:\s*true/u)
+    expect(serviceSource).toContain('waitForHelperReady')
+    const clientSource = readFileSync(
+      new URL('../electron/core/UpdateClient.ts', import.meta.url),
+      'utf8',
+    )
+    expect(clientSource).toContain('param([switch]$Launched)')
+    expect(clientSource).toContain("$readyPath = $PSCommandPath + '.ready'")
+    expect(clientSource).toContain('Start-Process -FilePath $psExe')
   })
 })

@@ -18,6 +18,28 @@ export const UPDATE_MIRROR_PREFIXES: string[] = Array.isArray(updateConfig.mirro
     )
   : []
 
+/**
+ * 启动更新安装脚本（PowerShell）时传给 child_process.spawn 的选项。
+ * 不能用 detached: true：在 Windows 11 + Windows PowerShell 5.1 上实测（Electron 37），
+ * DETACHED_PROCESS 会让 powershell.exe 约 0.5 秒内以退出码 0 静默退出，-File 指定的脚本
+ * 完全不会执行，用户看到的就是点“安装并重启”后应用直接消失（闪退）、更新从未安装。
+ *
+ * 也不能只靠 detached: false：Node/Electron 在 Windows 上会为子进程建立 Job 对象
+ * （KILL_ON_JOB_CLOSE），主进程退出时未 detach 的直接子进程会被一并终止，安装脚本仍会
+ * 中途消失。因此这里启动的只是启动器：脚本看到未带 -Launched 时立即用 Start-Process
+ * （ShellExecute）把自身重新拉起为独立进程，该进程不受主进程 Job 约束，可在 app.quit()
+ * 后继续运行到安装结束并重新拉起应用。
+ *
+ * 启动器自身只需要隐藏控制台（windowsHide: true + -WindowStyle Hidden）；真正的安装脚本
+ * 由 Start-Process -WindowStyle Hidden 启动，只隐藏控制台，WinForms 进度窗口和失败提示框
+ * 仍正常可见（Electron 下实测可见）。
+ */
+export const UPDATE_HELPER_SPAWN_OPTIONS = {
+  detached: false,
+  stdio: 'ignore',
+  windowsHide: true,
+} as const
+
 function isGitHubUrl(url: string): boolean {
   return /^https:\/\/(?:github\.com|raw\.githubusercontent\.com|objects\.githubusercontent\.com)\//iu.test(
     url,
