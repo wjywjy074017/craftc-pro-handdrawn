@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CraftC Pro 手绘版 0.5.3 · 下载</title>
+<title>CraftC Pro 手绘版 0.5.4 · 下载</title>
 <style>
 :root { color-scheme: light; --bg:#f4f6fa; --surface:#ffffff; --surface-2:#f7f9fc; --border:#dbe3ee; --text:#172033; --muted:#5f6f86; --accent:#0f9f75; --accent-2:#0b7a5a; --shadow:0 24px 70px rgba(30,50,80,.14); }
 * { box-sizing: border-box; }
@@ -48,36 +48,36 @@ h1 { margin:12px 0 8px; font-size:30px; letter-spacing:-.03em; }
 <main>
   <section class="hero">
     <div class="brand"><span class="brand-dot"></span>CraftC Pro 手绘版 · RELEASE</div>
-    <h1>CraftC Pro 手绘版 0.5.3</h1>
+    <h1>CraftC Pro 手绘版 0.5.4</h1>
     <p class="lede">国内网络可直接通过镜像下载。更新程序会优先读取 GitHub Pages 更新清单，并在多条下载线路之间自动切换。</p>
-    <div class="route"><span class="old">v0.5.3</span><span class="arrow">→</span><span class="new">最新正式版</span></div>
+    <div class="route"><span class="old">v0.5.4</span><span class="arrow">→</span><span class="new">最新正式版</span></div>
     <div class="meta">
-      <span>发布于 2026/12/24 15:35</span>
+      <span>发布于 2026/12/25 23:49</span>
       <span>安装包 339.3 MB</span>
       <span>SHA-256 校验</span>
     </div>
     <div class="actions">
-<a class="button primary" href="https://gh-proxy.org/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.3/CraftC-Pro-Handdrawn-0.5.3-Setup-x64.exe" target="_blank" rel="noreferrer">推荐镜像下载 · gh-proxy.org</a>
-<a class="button secondary" href="https://ghfile.geekertao.top/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.3/CraftC-Pro-Handdrawn-0.5.3-Setup-x64.exe" target="_blank" rel="noreferrer">备用镜像下载 · ghfile.geekertao.top</a>
-<a class="button secondary" href="https://gh-proxy.com/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.3/CraftC-Pro-Handdrawn-0.5.3-Setup-x64.exe" target="_blank" rel="noreferrer">备用镜像下载 · gh-proxy.com</a>
-<a class="button secondary" href="https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.3/CraftC-Pro-Handdrawn-0.5.3-Setup-x64.exe" target="_blank" rel="noreferrer">GitHub 原始下载（需代理）</a>
+<a class="button primary" href="https://gh-proxy.org/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.4/CraftC-Pro-Handdrawn-0.5.4-Setup-x64.exe" target="_blank" rel="noreferrer">推荐镜像下载 · gh-proxy.org</a>
+<a class="button secondary" href="https://ghfile.geekertao.top/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.4/CraftC-Pro-Handdrawn-0.5.4-Setup-x64.exe" target="_blank" rel="noreferrer">备用镜像下载 · ghfile.geekertao.top</a>
+<a class="button secondary" href="https://gh-proxy.com/https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.4/CraftC-Pro-Handdrawn-0.5.4-Setup-x64.exe" target="_blank" rel="noreferrer">备用镜像下载 · gh-proxy.com</a>
+<a class="button secondary" href="https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/download/v0.5.4/CraftC-Pro-Handdrawn-0.5.4-Setup-x64.exe" target="_blank" rel="noreferrer">GitHub 原始下载（需代理）</a>
     </div>
     <div class="hash-box">
-      <code id="sha256">5a6314c7b1602c931de930087a0c9ef966e70b61139c159a60f0b1bb1cfff2d2  CraftC-Pro-Handdrawn-0.5.3-Setup-x64.exe</code>
+      <code id="sha256">b8e4a7c54fe4723f6cb1ecfb34b6e28dda140ecb2e61e1dd703d7f743add783b  CraftC-Pro-Handdrawn-0.5.4-Setup-x64.exe</code>
       <button class="copy" id="copy-sha" type="button">复制校验值</button>
     </div>
   </section>
   <section class="section">
     <div class="section-head"><h2>更新内容</h2><span>WHAT&apos;S NEW</span></div>
-    <div class="notes"><ul><li>修复点击“立即安装”后应用退出但更新安装脚本未执行的问题（PowerShell 助手改为普通子进程启动，再由脚本自行拉起独立安装助手并写入就绪标记，确认助手已启动后才退出应用）。</li><li>自动更新安装期间显示可见的中文进度窗口（“CraftC Pro 手绘版 更新”），依次提示准备、安装、启动阶段，避免长时间无反馈被误认为闪退。</li><li>更新安装日志写入 <code>updates/install-update-&lt;版本&gt;.log</code>；安装失败时弹出提示（含退出码与日志路径）并尽量重新启动当前版本。</li><li>安装等待改为轮询安装进程并保持进度窗口响应，超时（4 小时）或异常退出时按失败处理并提示。</li></ul></div>
+    <div class="notes"><ul><li>自动更新安装完成后校验实际版本（exe FileVersion/ProductVersion 或注册表 DisplayVersion）：安装器退出码 0 但版本未升级时不再误报成功，弹出失败提示并重启当前版本。</li><li>安装失败/启动器失败时保留可诊断信息：新增 <code>updates/update-launcher-&lt;版本&gt;.log</code>；失败弹窗包含原因、目标版本、当前版本与日志路径；异常路径也会清理 <code>*.ps1</code> / <code>*.ready</code>。</li><li>安装失败后的错误提示区显示“应用未退出，仍在当前版本运行；安装包已保留，可直接点击‘重试安装’”，主按钮变为“重试安装”，重试时直接复用已校验的安装包缓存（不重新下载）。</li><li>启动首帧窗口标题即为“CraftC Pro 手绘版”，不再闪现“CraftC Pro”。</li><li>新增助手侧 owner 进程存活守卫：应用在握手超时或未退出时（45s + 45s）助手不会在应用运行时覆盖安装目录，记录日志并清理退出。</li><li>补充更新链路单元测试与端到端测试台。</li></ul></div>
   </section>
-  <p class="footer">此页面由 GitHub Pages 托管，无需代理即可访问。<br>GitHub 发布页：<a href="https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/tag/v0.5.3" target="_blank" rel="noreferrer">https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/tag/v0.5.3</a></p>
+  <p class="footer">此页面由 GitHub Pages 托管，无需代理即可访问。<br>GitHub 发布页：<a href="https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/tag/v0.5.4" target="_blank" rel="noreferrer">https://github.com/wjywjy074017/craftc-pro-handdrawn/releases/tag/v0.5.4</a></p>
 </main>
 <script>
 const button = document.getElementById('copy-sha')
 button?.addEventListener('click', async () => {
   try {
-    await navigator.clipboard.writeText('5a6314c7b1602c931de930087a0c9ef966e70b61139c159a60f0b1bb1cfff2d2')
+    await navigator.clipboard.writeText('b8e4a7c54fe4723f6cb1ecfb34b6e28dda140ecb2e61e1dd703d7f743add783b')
     button.textContent = '已复制'
     setTimeout(() => { button.textContent = '复制校验值' }, 1600)
   } catch { button.textContent = '请手动复制' }

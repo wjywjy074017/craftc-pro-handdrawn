@@ -44,6 +44,7 @@ import { RunCoordinator } from './core/RunCoordinator'
 import { RuntimeRegistry } from './core/RuntimeRegistry'
 import { DebugService } from './core/DebugService'
 import { UpdateService } from './core/UpdateService'
+import { UPDATE_PRODUCT_NAME } from './core/updater'
 
 let mainWindow: BrowserWindow | null = null
 let projectRoot = ''
@@ -498,7 +499,7 @@ function createWindow(): void {
     minWidth: 360,
     minHeight: 560,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d1117' : '#f3f6fa',
-    title: 'CraftC Pro',
+    title: UPDATE_PRODUCT_NAME,
     show: false,
     webPreferences: {
       preload: path.join(app.getAppPath(), 'dist-electron', 'preload.mjs'),

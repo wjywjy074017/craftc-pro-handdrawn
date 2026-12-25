@@ -13,6 +13,7 @@ import {
   DEFAULT_MANIFEST_URLS,
   UPDATE_APP_EXE_NAME,
   UPDATE_MIRROR_PREFIXES,
+  UPDATE_PRODUCT_NAME,
   UPDATE_RELEASES_API,
   buildGitHubMirrorUrls,
   isNewerVersion,
@@ -116,6 +117,7 @@ export class UpdateClient {
       totalBytes: 0,
       error: '',
       checkedAt: '',
+      failedStage: undefined,
     }
   }
 
@@ -136,7 +138,7 @@ export class UpdateClient {
   }
 
   private async performCheck(manual: boolean): Promise<UpdateState> {
-    this.setState({ status: 'checking', error: '' })
+    this.setState({ status: 'checking', error: '', failedStage: undefined })
     const timeoutMs = manual
       ? this.requestTimeoutMs
       : Math.min(this.requestTimeoutMs, 8000)
@@ -175,6 +177,7 @@ export class UpdateClient {
           totalBytes: 0,
           error: '',
           checkedAt,
+          failedStage: undefined,
         })
         return this.getState()
       }
@@ -188,6 +191,7 @@ export class UpdateClient {
         totalBytes: total,
         error: '',
         checkedAt,
+        failedStage: undefined,
       })
       return this.getState()
     } catch (error) {
@@ -196,6 +200,7 @@ export class UpdateClient {
         status: 'error',
         error: failure.message,
         checkedAt: this.now().toISOString(),
+        failedStage: undefined,
       })
       return this.getState()
     }
@@ -341,6 +346,22 @@ export class UpdateClient {
     if (this.state.status !== 'available' && this.state.status !== 'error') {
       return this.getState()
     }
+    // 安装失败后重试：安装包仍通过 SHA-256 sidecar 校验时直接复用，不再重新下载。
+    if (
+      this.state.status === 'error' &&
+      this.isCachedInstallerReady(release)
+    ) {
+      const total = release.installerSize || this.state.totalBytes
+      this.setState({
+        status: 'downloaded',
+        progress: 1,
+        downloadedBytes: total,
+        totalBytes: total,
+        error: '',
+        failedStage: undefined,
+      })
+      return this.getState()
+    }
     this.downloadTask = this.performDownload(release).finally(() => {
       this.downloadTask = null
       this.downloadAbort = null
@@ -360,7 +381,12 @@ export class UpdateClient {
     if (!release || this.state.status !== 'downloaded') return this.getState()
     const installerPath = this.installerPath(release)
     const sidecarPath = this.checksumSidecarPath(release)
-    this.setState({ status: 'installing', error: '' })
+    const scriptPath = path.join(
+      this.options.updatesDir,
+      `install-update-${release.version}.ps1`,
+    )
+    const readyPath = `${scriptPath}.ready`
+    this.setState({ status: 'installing', error: '', failedStage: undefined })
     try {
       if (!existsSync(installerPath)) {
         throw new Error('更新安装包不存在，请重新下载。')
@@ -377,11 +403,6 @@ export class UpdateClient {
       const installDir = this.installDir
       const appExe = this.appExe || path.join(installDir, this.defaultAppExeName)
       if (!installDir) throw new Error('无法确定应用安装目录。')
-      const scriptPath = path.join(
-        this.options.updatesDir,
-        `install-update-${release.version}.ps1`,
-      )
-      const readyPath = `${scriptPath}.ready`
       const script = this.buildInstallScript(
         installerPath,
         installDir,
@@ -389,10 +410,13 @@ export class UpdateClient {
         release.version,
       )
       writeFileSync(scriptPath, `\ufeff${script}`, 'utf8')
+      // 清理上次残留的 .ready，避免旧的 PID 被误判为本次就绪。
       await fs.rm(readyPath, { force: true }).catch(() => undefined)
       if (!this.options.launchScript) {
         throw new Error('当前环境不支持自动安装更新。')
       }
+      // 必须等启动器确认独立助手已拉起（.ready 写入 PID）后才允许应用退出；
+      // 失败/超时时保持应用运行，把错误交给 UI 展示。
       await this.options.launchScript({
         scriptPath,
         installerPath,
@@ -404,7 +428,24 @@ export class UpdateClient {
       setTimeout(() => this.options.onQuit?.(), 700)
       return this.getState()
     } catch (error) {
-      this.setState({ status: 'error', error: this.describeError(error) })
+      await fs.rm(readyPath, { force: true }).catch(() => undefined)
+      await fs.rm(scriptPath, { force: true }).catch(() => undefined)
+      const message = this.describeError(error)
+      await fs
+        .appendFile(
+          path.join(
+            this.options.updatesDir,
+            `update-launcher-${release.version}.log`,
+          ),
+          `[${this.now().toISOString()}] ${message}\r\n`,
+          'utf8',
+        )
+        .catch(() => undefined)
+      this.setState({
+        status: 'error',
+        error: message,
+        failedStage: 'install',
+      })
       return this.getState()
     }
   }
@@ -590,6 +631,7 @@ export class UpdateClient {
       downloadedBytes: 0,
       totalBytes: release.installerSize,
       error: '',
+      failedStage: undefined,
     })
     try {
       await fs.mkdir(this.options.updatesDir, { recursive: true })
@@ -615,6 +657,7 @@ export class UpdateClient {
           downloadedBytes: 0,
           totalBytes: release.installerSize,
           error: '',
+          failedStage: undefined,
         })
         try {
           const result = await this.downloadCandidate(
@@ -644,6 +687,7 @@ export class UpdateClient {
             downloadedBytes: total,
             totalBytes: total,
             error: '',
+            failedStage: undefined,
           })
           return this.getState()
         } catch (error) {
@@ -667,10 +711,15 @@ export class UpdateClient {
           progress: 0,
           downloadedBytes: 0,
           error: '',
+          failedStage: undefined,
         })
         return this.getState()
       }
-      this.setState({ status: 'error', error: this.describeError(error) })
+      this.setState({
+        status: 'error',
+        error: this.describeError(error),
+        failedStage: 'download',
+      })
       return this.getState()
     } finally {
       controller.signal.removeEventListener('abort', cancelActiveReader)
@@ -684,8 +733,9 @@ export class UpdateClient {
     version: string,
   ): string {
     const single = (value: string): string => value.replaceAll("'", "''")
+    const product = single(UPDATE_PRODUCT_NAME)
     const installMessage =
-      'Set-UpdateMessage (("正在安装 CraftC Pro 手绘版 {0}，请稍候…" -f $version) + [Environment]::NewLine + "安装过程可能需要数分钟，期间请勿关闭此窗口，也不要重新打开程序。")'
+      `Set-UpdateMessage (("正在安装 ${product} {0}，请稍候…" -f $version) + [Environment]::NewLine + "安装过程可能需要数分钟，期间请勿关闭此窗口，也不要重新打开程序。")`
     return [
       'param([switch]$Launched)',
       "$ErrorActionPreference = 'SilentlyContinue'",
@@ -693,13 +743,15 @@ export class UpdateClient {
       `$installer = '${single(installerPath)}'`,
       `$installDir = '${single(installDir)}'`,
       `$appExe = '${single(appExe)}'`,
+      `$productName = '${product}'`,
       "$logPath = Join-Path (Split-Path -Parent $installer) ('install-update-' + $version + '.log')",
       'if (-not $Launched) {',
-      "  $psExe = Join-Path $PSHOME 'powershell.exe'",
-      "  $readyPath = $PSCommandPath + '.ready'",
+      '  $launcherPath = if ($PSCommandPath) { $PSCommandPath } else { $MyInvocation.MyCommand.Path }',
+      "  $readyPath = $launcherPath + '.ready'",
       '  try {',
-      '    $launchArgs = \'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "\' + $PSCommandPath + \'" -Launched\'',
-      "    $relaunched = Start-Process -FilePath $psExe -ArgumentList $launchArgs -WindowStyle Hidden -PassThru -ErrorAction Stop",
+      "    $psExe = Join-Path $PSHOME 'powershell.exe'",
+      '    $launchArgs = \'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "\' + $launcherPath + \'" -Launched\'',
+      '    $relaunched = Start-Process -FilePath $psExe -ArgumentList $launchArgs -WindowStyle Hidden -PassThru -ErrorAction Stop',
       '    [System.IO.File]::WriteAllText($readyPath, [string]$relaunched.Id)',
       '  } catch {',
       "    try { [System.IO.File]::WriteAllText($readyPath, 'error:' + $_.Exception.Message) } catch {}",
@@ -710,14 +762,22 @@ export class UpdateClient {
       '  try { ("{0} {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $message) | Out-File -LiteralPath $logPath -Append -Encoding utf8 } catch {}',
       '}',
       'Write-UpdateLog "helper started pid=$PID installer=$installer"',
+      '$scriptPath = if ($PSCommandPath) { $PSCommandPath } else { $MyInvocation.MyCommand.Path }',
       '$form = $null',
       '$label = $null',
+      '$reported = $false',
+      'function Show-UpdateFailure([string]$reason, [string]$installedVersion) {',
+      '  if ($script:reported) { return }',
+      '  $script:reported = $true',
+      '  if ($form -and -not $form.IsDisposed) { try { $form.Close(); $form.Dispose() } catch {} }',
+      `  try { [System.Windows.Forms.MessageBox]::Show($reason + [Environment]::NewLine + ("目标版本：" + $version + "，当前版本：" + $installedVersion) + [Environment]::NewLine + "日志：" + $logPath, "${product} 更新", "OK", "Warning") | Out-Null } catch {}`,
+      '}',
       'try {',
       "  $ErrorActionPreference = 'Stop'",
       '  Add-Type -AssemblyName System.Windows.Forms',
       '  Add-Type -AssemblyName System.Drawing',
       '  $form = New-Object System.Windows.Forms.Form',
-      "  $form.Text = 'CraftC Pro 手绘版 更新'",
+      `  $form.Text = '${product} 更新'`,
       '  $form.ClientSize = New-Object System.Drawing.Size(480, 200)',
       "  $form.StartPosition = 'CenterScreen'",
       '  $form.TopMost = $true',
@@ -729,7 +789,7 @@ export class UpdateClient {
       '  $label.Location = New-Object System.Drawing.Point(24, 20)',
       '  $label.Size = New-Object System.Drawing.Size(432, 96)',
       "  $label.Font = New-Object -TypeName System.Drawing.Font -ArgumentList 'Microsoft YaHei UI', 10",
-      '  $label.Text = ("正在准备安装 CraftC Pro 手绘版 {0}，请稍候…" -f $version) + [Environment]::NewLine + "安装过程可能需要数分钟，期间请勿关闭此窗口，也不要重新打开程序。"',
+      `  $label.Text = ("正在准备安装 ${product} {0}，请稍候…" -f $version) + [Environment]::NewLine + "安装过程可能需要数分钟，期间请勿关闭此窗口，也不要重新打开程序。"`,
       '  $form.Controls.Add($label)',
       '  $bar = New-Object System.Windows.Forms.ProgressBar',
       '  $bar.Location = New-Object System.Drawing.Point(24, 132)',
@@ -751,36 +811,109 @@ export class UpdateClient {
       '    try { $label.Text = $message; $form.Refresh(); [System.Windows.Forms.Application]::DoEvents() } catch {}',
       '  }',
       '}',
-      `try { Wait-Process -Id ${this.ownerPid} -Timeout 45 } catch {}`,
-      'Write-UpdateLog "previous instance wait finished"',
+      'try {',
+      '  $ownerStillRunning = $false',
+      `  try { $ownerProc = [System.Diagnostics.Process]::GetProcessById(${this.ownerPid}) } catch { $ownerProc = $null }`,
+      '  if ($ownerProc) {',
+      '    try { $ownerStillRunning = -not $ownerProc.WaitForExit(45000) } catch { $ownerStillRunning = $false }',
+      '    if ($ownerStillRunning) {',
+      '      try { $ownerStillRunning = -not $ownerProc.WaitForExit(45000) } catch { $ownerStillRunning = $false }',
+      '    }',
+      '    try { $ownerProc.Dispose() } catch {}',
+      '  }',
+      '  Write-UpdateLog "previous instance wait finished"',
+      // 应用在等待 .ready 超时后仍保持运行：若 45s+45s 后 owner 进程还活着，说明应用没有确认退出
+      // （例如握手超时/用户取消），此时绝不能继续安装或重启，否则会在应用仍在运行时覆盖文件。
+      // 不能用「Wait-Process 之后再 Get-Process」判断是否存活：进程退出瞬间 Wait-Process 已返回，
+      // 但 Get-Process 仍可能枚举到正在销毁的进程对象（E2E 实测会误判为仍存活），必须以
+      // WaitForExit(ms) 的返回值（false=超时仍存活）为准。
+      '  if ($ownerStillRunning) {',
+      `    Write-UpdateLog "owner process ${this.ownerPid} still running after 90s wait; aborting install (app still alive)"`,
+      '    if ($form -and -not $form.IsDisposed) { try { $form.Close(); $form.Dispose() } catch {} }',
+      '    exit 0',
+      '  }',
       installMessage,
-      "$argLine = '/S /D=' + $installDir",
-      '$needsAdmin = $installDir.StartsWith($env:ProgramFiles, [System.StringComparison]::OrdinalIgnoreCase)',
-      "$pf86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')",
-      'if ($pf86 -and $installDir.StartsWith($pf86, [System.StringComparison]::OrdinalIgnoreCase)) { $needsAdmin = $true }',
-      '$proc = if ($needsAdmin) { Start-Process -FilePath $installer -ArgumentList $argLine -Verb RunAs -PassThru } else { Start-Process -FilePath $installer -ArgumentList $argLine -WindowStyle Hidden -PassThru }',
-      '$waited = 0',
-      'while ($proc -and -not $proc.HasExited -and $waited -lt 72000) {',
-      '  if ($form -and -not $form.IsDisposed) { [System.Windows.Forms.Application]::DoEvents() }',
-      '  Start-Sleep -Milliseconds 200',
-      '  $waited += 1',
+      "  $argLine = '/S /D=' + $installDir",
+      '  $needsAdmin = $installDir.StartsWith($env:ProgramFiles, [System.StringComparison]::OrdinalIgnoreCase)',
+      "  $pf86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')",
+      '  if ($pf86 -and $installDir.StartsWith($pf86, [System.StringComparison]::OrdinalIgnoreCase)) { $needsAdmin = $true }',
+      '  $proc = $null',
+      '  try {',
+      '    if ($needsAdmin) { $proc = Start-Process -FilePath $installer -ArgumentList $argLine -Verb RunAs -PassThru -ErrorAction Stop }',
+      '    else { $proc = Start-Process -FilePath $installer -ArgumentList $argLine -WindowStyle Hidden -PassThru -ErrorAction Stop }',
+      '  } catch {',
+      '    Write-UpdateLog "failed to start installer: $($_.Exception.Message)"',
+      '  }',
+      '  $waited = 0',
+      '  while ($proc -and $waited -lt 72000) {',
+      '    $exited = $true',
+      '    try { $exited = $proc.HasExited } catch {}',
+      '    if ($exited) { break }',
+      '    if ($form -and -not $form.IsDisposed) { [System.Windows.Forms.Application]::DoEvents() }',
+      '    Start-Sleep -Milliseconds 200',
+      '    $waited += 1',
+      '  }',
+      '  $code = -2',
+      '  if ($proc) { try { if ($proc.HasExited) { $code = $proc.ExitCode } } catch {} }',
+      '  Write-UpdateLog "installer exit code: $code"',
+      '  Set-UpdateMessage "正在完成安装并启动新版本…"',
+      '  $installed = Test-Path -LiteralPath $appExe',
+      // ── 版本校验：只看 exe 存在会把“安装器没升级但退出码为 0”误判为成功 ──
+      "$installedVersion = ''",
+      '$versionMatched = $false',
+      '$vi = $null',
+      'try { $vi = (Get-Item -LiteralPath $appExe).VersionInfo } catch {}',
+      'if ($vi) {',
+      '  foreach ($raw in @($vi.FileVersion, $vi.ProductVersion)) {',
+      '    $candidate = ([string]$raw).Trim()',
+      '    if (-not $candidate) { continue }',
+      '    if (-not $installedVersion) { $installedVersion = "exe=$candidate" }',
+      '    if ($candidate -eq $version -or $candidate.StartsWith($version + \'.\')) { $installedVersion = "exe=$candidate"; $versionMatched = $true; break }',
+      '  }',
       '}',
-      '$code = if ($proc -and $proc.HasExited) { $proc.ExitCode } else { -2 }',
-      'Write-UpdateLog "installer exit code: $code"',
-      'Set-UpdateMessage "正在完成安装并启动新版本…"',
-      '$installed = Test-Path -LiteralPath $appExe',
-      'if ($code -eq 0 -and $installed) {',
-      '  Write-UpdateLog "install completed, starting app"',
+      'if (-not $versionMatched) {',
+      "  $uninstallRoots = @('HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall')",
+      '  foreach ($root in $uninstallRoots) {',
+      '    if ($versionMatched) { break }',
+      '    foreach ($entry in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {',
+      '      $props = Get-ItemProperty -LiteralPath $entry.PSPath -ErrorAction SilentlyContinue',
+      '      if (-not $props) { continue }',
+      '      $displayName = ([string]$props.DisplayName).Trim()',
+      '      $uninstallCmd = [string]$props.UninstallString',
+      '      $isTarget = ($displayName -and $displayName -eq $productName) -or ($uninstallCmd -and $installDir -and $uninstallCmd.IndexOf($installDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)',
+      '      if (-not $isTarget) { continue }',
+      '      $registryVersion = ([string]$props.DisplayVersion).Trim()',
+      '      if (-not $registryVersion) { continue }',
+      '      if (-not $installedVersion) { $installedVersion = "registry=$registryVersion" }',
+      '      if ($registryVersion -eq $version) { $installedVersion = "registry=$registryVersion"; $versionMatched = $true; break }',
+      '    }',
+      '  }',
+      '}',
+      '$versionCheckReliable = [bool]$installedVersion',
+      'if (-not $versionCheckReliable) {',
+      "  $installedVersion = 'unknown'",
+      '  $versionMatched = $installed',
+      '  Write-UpdateLog "version check unavailable (exe VersionInfo and registry DisplayVersion missing); falling back to appExeExists=$installed"',
+      '}',
+      'Write-UpdateLog "version check: target=$version installedVersion=$installedVersion matched=$versionMatched reliable=$versionCheckReliable"',
+      'if ($code -eq 0 -and $installed -and $versionMatched) {',
+      '  Write-UpdateLog "install completed: exitCode=$code installedVersion=$installedVersion"',
       '  if ($form -and -not $form.IsDisposed) { try { $form.Close(); $form.Dispose() } catch {} }',
       '  Start-Process -FilePath $appExe -WorkingDirectory $installDir',
       '} else {',
-      '  Write-UpdateLog "install failed: exitCode=$code appExeExists=$installed"',
-      '  if ($form -and -not $form.IsDisposed) { try { $form.Close(); $form.Dispose() } catch {} }',
-      '  try { [System.Windows.Forms.MessageBox]::Show(("更新安装没有成功（安装程序退出码：{0}）。" -f $code) + [Environment]::NewLine + "日志：" + $logPath, "CraftC Pro 手绘版 更新", "OK", "Warning") | Out-Null } catch {}',
+      '  $reason = if ($code -ne 0) { "安装程序退出码：$code" } elseif (-not $installed) { "未找到应用可执行文件" } else { "安装后版本仍为 $installedVersion，未升级到 $version" }',
+      '  Write-UpdateLog "install failed: exitCode=$code appExeExists=$installed installedVersion=$installedVersion targetVersion=$version reason=$reason"',
+      '  Show-UpdateFailure $reason $installedVersion',
       '  if ($installed) { Start-Process -FilePath $appExe -WorkingDirectory $installDir }',
       '}',
-      'Remove-Item -LiteralPath ($PSCommandPath + \'.ready\') -Force',
-      'Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force',
+      '} catch {',
+      '  Write-UpdateLog "helper error: $($_.Exception.Message)"',
+      '  Show-UpdateFailure ("更新助手发生错误：" + $_.Exception.Message) "unknown"',
+      '  if (Test-Path -LiteralPath $appExe) { try { Start-Process -FilePath $appExe -WorkingDirectory $installDir } catch {} }',
+      '} finally {',
+      "  try { Remove-Item -LiteralPath ($scriptPath + '.ready') -Force } catch {}",
+      '  try { if ($scriptPath) { Remove-Item -LiteralPath $scriptPath -Force } } catch {}',
+      '}',
     ].join('\r\n') + '\r\n'
   }
 

@@ -108,6 +108,8 @@ export interface UpdateState {
   totalBytes: number
   error: string
   checkedAt: string
+  /** 失败发生在哪个阶段；用于更新弹窗区分“重试安装”和“重新下载”。 */
+  failedStage?: 'download' | 'install'
 }
 
 export interface RunRequest {

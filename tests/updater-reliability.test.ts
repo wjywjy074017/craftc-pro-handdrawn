@@ -189,12 +189,59 @@ describe('UpdateClient reliability', () => {
     expect(serviceSource).toContain('UPDATE_HELPER_SPAWN_OPTIONS')
     expect(serviceSource).not.toMatch(/detached:\s*true/u)
     expect(serviceSource).toContain('waitForHelperReady')
+    expect(serviceSource).toContain("helper.on('error'")
+    // 必须等启动器写入 .ready 后才允许退出：spawn 后返回 waitForHelperReady(readyPath)。
+    expect(serviceSource).toMatch(/return\s+waitForHelperReady\(readyPath\)/u)
+    const helperSource = readFileSync(
+      new URL('../electron/core/helperReady.ts', import.meta.url),
+      'utf8',
+    )
+    expect(helperSource).toContain('HELPER_READY_TIMEOUT_MS = 15000')
+    expect(helperSource).toContain("content.startsWith('error:')")
+    expect(helperSource).toContain('启动更新安装脚本超时，请稍后重试。')
     const clientSource = readFileSync(
       new URL('../electron/core/UpdateClient.ts', import.meta.url),
       'utf8',
     )
     expect(clientSource).toContain('param([switch]$Launched)')
-    expect(clientSource).toContain("$readyPath = $PSCommandPath + '.ready'")
+    expect(clientSource).toContain("$readyPath = $launcherPath + '.ready'")
     expect(clientSource).toContain('Start-Process -FilePath $psExe')
+    // BUG-03：版本校验；BUG-04：异常路径清理 + update-launcher 日志；BUG-07：失败阶段与重试复用缓存。
+    expect(clientSource).toContain('$versionMatched')
+    expect(clientSource).toContain('$candidate -eq $version')
+    expect(clientSource).toContain('$candidate.StartsWith($version')
+    expect(clientSource).toContain('update-launcher-')
+    expect(clientSource).toContain("failedStage: 'install'")
+    expect(clientSource).toContain("failedStage: 'download'")
+    expect(clientSource).toContain('isCachedInstallerReady(release)')
+    expect(clientSource).toMatch(/await fs\.rm\(readyPath, \{ force: true \}\)[\s\S]*await fs\.rm\(scriptPath, \{ force: true \}\)/u)
+  })
+
+  it('shows the handdrawn product name in the first frame window title (BUG-06)', () => {
+    const mainSource = readFileSync(
+      new URL('../electron/main.ts', import.meta.url),
+      'utf8',
+    )
+    expect(mainSource).toContain('UPDATE_PRODUCT_NAME')
+    expect(mainSource).toContain('title: UPDATE_PRODUCT_NAME')
+    expect(mainSource).not.toMatch(/title:\s*['"]CraftC Pro['"]/u)
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    expect(html).toContain('<title>CraftC Pro 手绘版</title>')
+    const entry = readFileSync(
+      new URL('../src/main.tsx', import.meta.url),
+      'utf8',
+    )
+    expect(entry).toContain('document.title = updateConfig.productName')
+  })
+
+  it('exposes retry-install affordance in the update dialog (BUG-07)', () => {
+    const dialog = readFileSync(
+      new URL('../src/components/UpdateDialog.tsx', import.meta.url),
+      'utf8',
+    )
+    expect(dialog).toContain("state.failedStage === 'install'")
+    expect(dialog).toContain('重试安装')
+    expect(dialog).toContain('重新下载')
+    expect(dialog).toContain('应用未退出')
   })
 })
